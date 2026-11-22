@@ -128,9 +128,44 @@ and 95% bootstrap CI over the 10 subjects.
   too entangled to separate.
 - **Size matching is a conservative control.** The shuffled edit is pushed past its own
   projection, which can overstate generic damage. Results under both shuffled controls are shown.
+- **"Crown" means electrode positions, not the headset.** The crown8 students use 8 channels of
+  the research-grade 63-channel THINGS-EEG2 cap. Real consumer hardware adds its own noise.
+  Alljoined-1.6M (below) finds hardware signal quality matters more than channel count, so a real
+  Crown would likely be noisier than our simulation.
 - **Untested so far:**
   - only one decoder architecture (NeuroBridge, CLIP RN50 targets);
-  - only one coarse category scheme.
+  - only one coarse category scheme;
+  - only within-subject decoders (see the cross-subject idea under Next steps).
+
+## Related work and team context (Nov 22)
+
+- **Alljoined-1.6M** (Xu et al., arXiv 2508.18571):
+  - The dataset: 20 subjects recorded on a 32-channel consumer Emotiv Flex 2, using the same
+    16,740 THINGS images as THINGS-EEG2. 200-way top-1 is 6.0% (ENIGMA), against 27.6% on THINGS-EEG2.
+  - Its integrated-gradients saliency maps lead it to say the model "relies almost entirely on
+    low-level visual cues", but the analysis has no controls.
+  - Our erasure is a controlled test of that claim. The answer is "partly": low-level reliance is
+    real and as large as semantic reliance under noisy EEG, but semantic reliance leads once the
+    EEG is clean.
+  - It also finds that channel-count gains level off after about 24 occipital-focused channels,
+    and that hardware SNR matters more than channel count.
+- **Teammate report: "Calibrating a cross-subject EEG image decoder" (Navya, Nov 21):**
+  - Same decoder (NeuroBridge, CLIP RN50) on posterior-17 channels, trained on 9 other subjects
+    and tested on 4-presentation queries from a later session.
+  - Findings that agree with ours:
+    - EEG mostly carries coarse visual information. Degraded CLIP targets beat clean ones
+      (−2.2 points for clean), and a middle CLIP layer beats the final one (+1.6).
+    - A cross-subject low-level probe drops from R² 0.34 to 0.135.
+  - **It cites our analysis as "+2.6 points, edges, 4 presentations, 9/9".** Our current numbers
+    (10 subjects, 4 repetitions) are:
+    - edge alone, beyond the strictest (size-matched shuffled) control: +0.017 [0.013, 0.021], 10/10;
+    - the joint low-level family: +0.023 [0.017, 0.030], 10/10;
+    - edge alone beyond random controls: +0.028.
+
+    It should cite the joint number and name the control.
+  - **Its own erasure claim ("4.7 vs 2.9 for random directions") uses random directions as the
+    control.** Finding 1 above shows random controls inflate category effects about 5×. The claim
+    needs a shuffled control, or a caveat, before both reports go into one talk.
 
 ## Talk headline
 
@@ -138,12 +173,34 @@ and 95% bootstrap CI over the 10 subjects.
 > semantic plus low-level image statistics, and when the EEG is noisy the low-level share is as
 > large as the semantic one.
 
-## Next steps
+## Next steps (revised Nov 22 after the Alljoined paper and the calibration report)
 
-1. Optional: a stronger KD recipe (feature or relational) on crown8, to check whether any
-   distillation that moves the student more also moves its balance.
-2. Turn the figures into talk slides, adding a montage figure (crown8, distilled crown8,
-   occipital8 and the teacher side by side).
+1. **Align with the calibration report (no compute).** Send Navya the corrected numbers above and
+   the random-control caveat, so the two reports agree in one talk.
+2. **Talk slides.**
+   - Add a montage figure: crown8, distilled crown8, occipital8 and the teacher side by side.
+   - Position the work as the controlled test of Alljoined-1.6M's "almost entirely low-level"
+     saliency claim.
+3. **Proposed, highest value: erasure on the cross-subject decoder.** This needs approval and
+   Navya's checkpoints.
+   - Run the same frozen erasure on her cross-subject decoder, before and after rotation
+     calibration, plus her within-person decoder.
+   - Question: does a decoder trained on other people lean more on low-level statistics, and does
+     calibration bring its semantic reliance back?
+   - Cost: no training, only `mi_erasure.py` per subject. It needs posterior-17 channel support.
+   - Feasible on the laptop CPU, one subject at a time.
+4. **Proposed, heavy: replicate the noise dependence on Alljoined-1.6M.**
+   - It uses the same THINGS images, so our annotations carry over, and it gives a real
+     consumer-hardware noise level.
+   - It needs new teachers for 20 subjects. Run it on the SSH GPU or Modal, never unattended on
+     the laptop.
+5. **Dropped: stronger KD (feature/relational).**
+   - Feature KD reached only 2 of 10 subjects, with lower teacher agreement than response KD
+     (cos 0.29–0.32 vs 0.42).
+   - The calibration report shows the useful cross-subject correction is a rotation, not added
+     capacity.
+   - Neither result points to KD moving the reliance balance. Partial results stay in
+     `results/erasure_montage/crown8_feature/`.
 
 ## Reproduce
 
